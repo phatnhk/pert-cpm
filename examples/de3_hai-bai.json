@@ -1,0 +1,161 @@
+{
+  "problems": [
+    {
+      "title": "Câu 1",
+      "statement": "Câu 1: Dự án xây dựng ứng dụng đặt lịch khám gồm 6 công việc A–F như bảng dưới.",
+      "requirements": [
+        "a) Ước lượng thời gian thực hiện mỗi công việc theo PERT (làm tròn đến 0 chữ số thập phân).",
+        "b) Tính ES, EF, LS, LF, thời gian dự phòng; xác định đường găng và thời gian hoàn thành dự án."
+      ],
+      "options": {
+        "decimals": 0
+      },
+      "activities": [
+        {
+          "code": "A",
+          "desc": "Khảo sát & chốt yêu cầu",
+          "preds": [],
+          "o": 3,
+          "m": 5,
+          "p": 13
+        },
+        {
+          "code": "B",
+          "desc": "Thiết kế cơ sở dữ liệu",
+          "preds": [
+            "A"
+          ],
+          "o": 2,
+          "m": 4,
+          "p": 6
+        },
+        {
+          "code": "C",
+          "desc": "Thiết kế giao diện người dùng",
+          "preds": [
+            "A"
+          ],
+          "o": 3,
+          "m": 4,
+          "p": 11
+        },
+        {
+          "code": "D",
+          "desc": "Lập trình backend",
+          "preds": [
+            "B"
+          ],
+          "o": 5,
+          "m": 8,
+          "p": 17
+        },
+        {
+          "code": "E",
+          "desc": "Lập trình frontend",
+          "preds": [
+            "C"
+          ],
+          "o": 4,
+          "m": 6,
+          "p": 14
+        },
+        {
+          "code": "F",
+          "desc": "Kiểm thử tích hợp",
+          "preds": [
+            "D",
+            "E"
+          ],
+          "o": 2,
+          "m": 4,
+          "p": 6
+        }
+      ]
+    },
+    {
+      "title": "Câu 2",
+      "statement": "Câu 2: Dự án sàn thương mại điện tử nội bộ gồm 7 công việc A–G như bảng dưới.",
+      "requirements": [
+        "a) Ước lượng thời gian theo PERT.",
+        "b) Vẽ biểu đồ Gantt theo phương thức triển khai sớm, cho biết đường găng.",
+        "c) Lập sơ đồ mạng AOA."
+      ],
+      "options": {
+        "decimals": 0,
+        "start_date": "2026-09-08",
+        "calendar": "5day"
+      },
+      "activities": [
+        {
+          "code": "A",
+          "desc": "Phân tích nghiệp vụ",
+          "preds": [],
+          "o": 4,
+          "m": 6,
+          "p": 14
+        },
+        {
+          "code": "B",
+          "desc": "Thiết kế kiến trúc hệ thống",
+          "preds": [
+            "A"
+          ],
+          "o": 2,
+          "m": 3,
+          "p": 10
+        },
+        {
+          "code": "C",
+          "desc": "Xây dựng module quản lý sản phẩm",
+          "preds": [
+            "B"
+          ],
+          "o": 6,
+          "m": 9,
+          "p": 12
+        },
+        {
+          "code": "D",
+          "desc": "Xây dựng module giỏ hàng",
+          "preds": [
+            "B"
+          ],
+          "o": 3,
+          "m": 5,
+          "p": 13
+        },
+        {
+          "code": "E",
+          "desc": "Tích hợp cổng thanh toán",
+          "preds": [
+            "C",
+            "D"
+          ],
+          "o": 2,
+          "m": 4,
+          "p": 12
+        },
+        {
+          "code": "F",
+          "desc": "Kiểm thử hệ thống",
+          "preds": [
+            "E"
+          ],
+          "o": 3,
+          "m": 5,
+          "p": 7
+        },
+        {
+          "code": "G",
+          "desc": "Triển khai & đào tạo người dùng",
+          "preds": [
+            "F"
+          ],
+          "o": 1,
+          "m": 2,
+          "p": 9
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+[
+  {"code": "A", "desc": "Phân tích nghiệp vụ",            "preds": [],         "o": 4, "m": 6, "p": 14},
+  {"code": "B", "desc": "Thiết kế kiến trúc hệ thống",    "preds": ["A"],      "o": 2, "m": 3, "p": 10},
+  {"code": "C", "desc": "Xây dựng module quản lý sản phẩm", "preds": ["B"],     "o": 6, "m": 9, "p": 12},
+  {"code": "D", "desc": "Xây dựng module giỏ hàng",       "preds": ["B"],      "o": 3, "m": 5, "p": 13},
+  {"code": "E", "desc": "Tích hợp cổng thanh toán",       "preds": ["C", "D"], "o": 2, "m": 4, "p": 12},
+  {"code": "F", "desc": "Kiểm thử hệ thống",              "preds": ["E"],      "o": 3, "m": 5, "p": 7},
+  {"code": "G", "desc": "Triển khai & đào tạo người dùng", "preds": ["F"],     "o": 1, "m": 2, "p": 9}
+]

@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --------------------------------------------------------------------------
+# PERT-CPM Solver
+# --------------------------------------------------------------------------
+# Cấu hình cục bộ — có thể chứa API key, KHÔNG đưa lên git
+config.local.json
+# Môi trường ảo, file build / bộ cài
+.venv/
+build/
+dist/
+*.spec
+# Lối tắt do install.ps1 tạo
+Chay PERT-CPM Solver.cmd
+# Dữ liệu OCR (*.traineddata trong pertcpm/models/tessdata) CẦN được commit
+!pertcpm/models/tessdata/*.traineddata

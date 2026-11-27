@@ -1,0 +1,8 @@
+[
+  {"code": "A", "desc": "Khảo sát & chốt yêu cầu",     "preds": [],          "o": 3, "m": 5, "p": 13},
+  {"code": "B", "desc": "Thiết kế cơ sở dữ liệu",       "preds": ["A"],       "o": 2, "m": 4, "p": 6},
+  {"code": "C", "desc": "Thiết kế giao diện người dùng", "preds": ["A"],       "o": 3, "m": 4, "p": 11},
+  {"code": "D", "desc": "Lập trình backend",            "preds": ["B"],       "o": 5, "m": 8, "p": 17},
+  {"code": "E", "desc": "Lập trình frontend",           "preds": ["C"],       "o": 4, "m": 6, "p": 14},
+  {"code": "F", "desc": "Kiểm thử tích hợp",            "preds": ["D", "E"],  "o": 2, "m": 4, "p": 6}
+]

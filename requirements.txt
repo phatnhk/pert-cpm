@@ -1,0 +1,22 @@
+# Lõi giao diện + biểu đồ
+# PySide6-Essentials đủ dùng (QtWidgets/QtGui/QtCore) và nhẹ hơn gói PySide6 đầy đủ.
+PySide6-Essentials>=6.7
+matplotlib>=3.8
+
+# Nạp đề từ .docx
+python-docx>=1.1
+
+# Đọc đề từ ẢNH bằng OCR offline, miễn phí (không cần key / Internet)
+#  - Dấu tiếng Việt: Tesseract (KHÔNG phải gói pip) — winget install UB-Mannheim.TesseractOCR;
+#    dữ liệu vie/eng có sẵn trong pertcpm/models/tessdata
+#  - RapidOCR: model đóng gói sẵn trong gói pip; hỗ trợ Python <= 3.12
+#  - winocr: engine OCR có sẵn của Windows 10/11 — dự phòng (và cho Python 3.13+)
+rapidocr_onnxruntime>=1.4; python_version < "3.13"
+winocr>=0.0.13; sys_platform == "win32"
+Pillow>=10
+
+# Tùy chọn — chỉ cần cho "giải thích sâu hơn" và đọc ảnh bằng Claude
+anthropic>=0.40
+
+# Tùy chọn — chỉ cần nếu muốn đối chiếu Microsoft Project qua COM (chỉ Windows + có Project)
+# pywin32>=306
