@@ -27,14 +27,19 @@ Dòng lệnh (dùng trong install.ps1 / build):
 
 from __future__ import annotations
 
+import copy
 import difflib
+import hashlib
 import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import unicodedata
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +64,11 @@ VIE_URLS = (
 TESS_WINGET_ID = "UB-Mannheim.TesseractOCR"
 
 _rapid_engine = None   # khởi tạo một lần (nạp model mất ~1 giây)
+_rapid_lock = threading.Lock()
+
+_CACHE_MAX = 8         # nhớ kết quả vài ảnh gần nhất: mở lại cùng ảnh thì xong ngay
+_cache: "OrderedDict[tuple, tuple[list[OcrBox], OcrInfo]]" = OrderedDict()
+_cache_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
@@ -202,42 +212,74 @@ def ocr_image(data: bytes) -> list[OcrBox]:
 
 
 def ocr_image_ex(data: bytes) -> tuple[list[OcrBox], OcrInfo]:
-    """Ảnh (bytes) → (list[OcrBox], OcrInfo). Thử lần lượt các engine cơ sở."""
-    data = _prepare(data)
-    errors = []
-    info = OcrInfo()
-    boxes: list[OcrBox] = []
-    for name in engines():
-        try:
-            boxes = _ENGINES[name](data)
-        except Exception as e:  # noqa: BLE001 - thử engine kế tiếp
-            errors.append("%s: %s" % (ENGINE_LABELS[name], e))
-            continue
-        if boxes:
-            info.engine = name
-            break
-        errors.append("%s: không nhận ra chữ nào." % ENGINE_LABELS[name])
-    if not boxes:
-        if not errors:
-            raise RuntimeError(available()[1])
-        raise RuntimeError("Không OCR được ảnh.\n" + "\n".join(errors))
+    """Ảnh (bytes) → (list[OcrBox], OcrInfo). Thử lần lượt các engine cơ sở.
 
-    try:
-        info.replaced += repair_digits(data, boxes)
-    except Exception:  # noqa: BLE001 - chỉ là bước sửa thêm
-        pass
-
+    Kết quả được nhớ theo nội dung ảnh + engine sẵn có; trả về BẢN SAO nên bên gọi
+    sửa thoải mái.
+    """
+    names = engines()
     vi_ok, vi_why = vietnamese_status()
-    if vi_ok:
-        try:
-            words = tesseract_words(data, "vie", min_conf=20.0)
-            info.replaced = add_vietnamese(boxes, words)
-            info.vietnamese = True
-        except Exception as e:  # noqa: BLE001 - vẫn dùng kết quả không dấu
-            info.note = "Không bổ sung được dấu tiếng Việt: %s" % e
-    else:
-        info.note = vi_why
+    key = (hashlib.sha256(data).hexdigest(), tuple(names), vi_ok)
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit is not None:
+            _cache.move_to_end(key)
+            return copy.deepcopy(hit)
+
+    boxes, info = _ocr_uncached(_prepare(data), names, vi_ok, vi_why)
+    with _cache_lock:
+        _cache[key] = copy.deepcopy((boxes, info))
+        while len(_cache) > _CACHE_MAX:
+            _cache.popitem(last=False)
     return boxes, info
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
+
+
+def _ocr_uncached(data: bytes, names: list[str], vi_ok: bool, vi_why: str):
+    # Tesseract 'vie' đọc lại CẢ trang, độc lập với engine cơ sở → chạy song song
+    # (tiến trình riêng) thay vì nối đuôi.
+    pool = ThreadPoolExecutor(max_workers=1) if vi_ok else None
+    vie_job = pool.submit(tesseract_words, data, "vie", 20.0) if pool else None
+    try:
+        errors = []
+        info = OcrInfo()
+        boxes: list[OcrBox] = []
+        for name in names:
+            try:
+                boxes = _ENGINES[name](data)
+            except Exception as e:  # noqa: BLE001 - thử engine kế tiếp
+                errors.append("%s: %s" % (ENGINE_LABELS[name], e))
+                continue
+            if boxes:
+                info.engine = name
+                break
+            errors.append("%s: không nhận ra chữ nào." % ENGINE_LABELS[name])
+        if not boxes:
+            if not errors:
+                raise RuntimeError(available()[1])
+            raise RuntimeError("Không OCR được ảnh.\n" + "\n".join(errors))
+
+        try:
+            info.replaced += repair_digits(data, boxes)
+        except Exception:  # noqa: BLE001 - chỉ là bước sửa thêm
+            pass
+
+        if vie_job is not None:
+            try:
+                info.replaced = add_vietnamese(boxes, vie_job.result())
+                info.vietnamese = True
+            except Exception as e:  # noqa: BLE001 - vẫn dùng kết quả không dấu
+                info.note = "Không bổ sung được dấu tiếng Việt: %s" % e
+        else:
+            info.note = vi_why
+        return boxes, info
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _prepare(data: bytes) -> bytes:
@@ -472,13 +514,39 @@ def add_vietnamese(boxes: list[OcrBox], vie_words: list[TessWord],
 # --------------------------------------------------------------------------- #
 #  Các engine cơ sở khác
 # --------------------------------------------------------------------------- #
-def _rapid(data: bytes) -> list[OcrBox]:
-    global _rapid_engine
+def _new_rapid_engine():
+    """RapidOCR với arena bộ nhớ của onnxruntime BẬT lại.
+
+    RapidOCR tắt arena (``enable_cpu_mem_arena = False``) nên mỗi ảnh có kích thước mới
+    phải cấp phát lại toàn bộ bộ đệm: ảnh đề ~1700 px mất ~9 s thay vì ~5 s, kết quả
+    nhận dạng y hệt. Chỉ vá trong lúc tạo session; API nội bộ đổi thì dùng mặc định.
+    """
     from rapidocr_onnxruntime import RapidOCR
 
-    if _rapid_engine is None:
-        _rapid_engine = RapidOCR()
-    result, _ = _rapid_engine(data)
+    try:
+        from rapidocr_onnxruntime.utils.infer_engine import OrtInferSession
+        orig = OrtInferSession.__dict__["_init_sess_opts"]
+    except Exception:  # noqa: BLE001
+        return RapidOCR()
+
+    def with_arena(config):
+        opts = orig.__func__(config)
+        opts.enable_cpu_mem_arena = True
+        return opts
+
+    OrtInferSession._init_sess_opts = staticmethod(with_arena)
+    try:
+        return RapidOCR()
+    finally:
+        OrtInferSession._init_sess_opts = orig
+
+
+def _rapid(data: bytes) -> list[OcrBox]:
+    global _rapid_engine
+    with _rapid_lock:
+        if _rapid_engine is None:
+            _rapid_engine = _new_rapid_engine()
+        result, _ = _rapid_engine(data)
     boxes = []
     for item in result or []:
         pts, text = item[0], item[1]

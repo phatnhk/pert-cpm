@@ -176,10 +176,21 @@ class MainWindow(QMainWindow):
                 self.problem_list.set_status(self._cur, "none", "Đã sửa sau lần giải trước")
         self.problem_list.refresh()
 
+    def _try_sync(self) -> bool:
+        """_sync_current(), nhưng ô nhập sai thì báo lỗi cho người dùng thay vì ném ra."""
+        try:
+            self._sync_current()
+        except ValueError as e:
+            QMessageBox.critical(self, "Dữ liệu không hợp lệ", str(e))
+            return False
+        return True
+
     def _select_problem(self, i: int):
         if i == self._cur or not (0 <= i < len(self._problems)):
             return
-        self._sync_current()
+        if not self._try_sync():
+            self.problem_list.select(self._cur)
+            return
         self._cur = i
         self._load_into_panel(i)
         self._show_result(i)
@@ -267,10 +278,18 @@ class MainWindow(QMainWindow):
                    % (len(problems), name))
         self._set_problems(problems, msg)
 
+    def _reading_image(self) -> bool:
+        if self._worker is not None and self._worker.isRunning():
+            self.statusBar().showMessage("Đang đọc ảnh trước đó — đợi xong rồi mở ảnh khác.")
+            return True
+        return False
+
     def _offer_docx_images(self, path: str, n: int):
         from ..ingest import parse_image
         from ..llm import client as llm
 
+        if self._reading_image():
+            return
         ok, why = parse_image.ready()
         if not ok:
             QMessageBox.warning(
@@ -310,6 +329,8 @@ class MainWindow(QMainWindow):
         from ..ingest import parse_image
         from ..llm import client as llm
 
+        if self._reading_image():
+            return
         ok, why = parse_image.ready()
         if not ok:
             QMessageBox.warning(self, "Chưa đọc ảnh được", why + "\n\nMở Cài đặt để đổi cách đọc ảnh.")
@@ -350,9 +371,8 @@ class MainWindow(QMainWindow):
         return self._solve_worker is not None and self._solve_worker.isRunning()
 
     def _solve(self):
-        if self._busy():
+        if self._busy() or not self._try_sync():
             return
-        self._sync_current()
         p = self._problems[self._cur]
         if not p.activities:
             QMessageBox.information(self, "Chưa có dữ liệu", "Bảng công việc đang trống.")
@@ -389,9 +409,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Lỗi khi giải %s." % self._problems[i].title)
 
     def _solve_all(self):
-        if self._busy():
+        if self._busy() or not self._try_sync():
             return
-        self._sync_current()
         if len(self._problems) == 1:
             self._solve()
             return
@@ -429,7 +448,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ xuất
     def _export_md(self):
-        self._sync_current()
+        if not self._try_sync():
+            return
         solved = [r for r in self._results if r is not None]
         if len(self._problems) > 1 and solved:
             self._export_combined(solved)

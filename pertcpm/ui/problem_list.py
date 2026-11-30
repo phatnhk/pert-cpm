@@ -59,6 +59,12 @@ class ProblemList(QGroupBox):
     def current_index(self) -> int:
         return self.list.currentRow()
 
+    def select(self, i: int):
+        """Chọn dòng ``i`` mà KHÔNG phát current_changed."""
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(i)
+        self.list.blockSignals(False)
+
     def _on_row(self, row: int):
         if row >= 0:
             self.current_changed.emit(row)

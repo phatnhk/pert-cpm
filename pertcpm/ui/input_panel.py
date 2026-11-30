@@ -110,6 +110,14 @@ class InputPanel(QWidget):
             code = cell(0)
             if not code:
                 continue
+            for c in range(3, len(COLS)):
+                v = cell(c)
+                try:
+                    if v:
+                        float(v.replace(",", "."))
+                except ValueError:
+                    raise ValueError("Dòng %d (công việc %s), cột “%s”: “%s” không phải là số."
+                                     % (r + 1, code, COLS[c], v)) from None
             out.append(Activity(
                 code=code, desc=cell(1), preds=cell(2),
                 o=cell(3) or None, m=cell(4) or None, p=cell(5) or None,

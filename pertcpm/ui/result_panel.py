@@ -32,6 +32,7 @@ class ResultPanel(QTabWidget):
         self._bundle: SolutionBundle | None = None
         self._problem = None
         self._worker: Worker | None = None
+        self._deepen_busy = False
         self._gantt_win: GanttWindow | None = None
         self._aoa_win: GanttWindow | None = None
         self._aon_win: GanttWindow | None = None
@@ -223,12 +224,13 @@ class ResultPanel(QTabWidget):
     # ------------------------------------------------------------------ deepen
     def _refresh_deepen_enabled(self):
         ok, why = llm.ready()
-        self.btn_deepen.setEnabled(ok and self._bundle is not None)
+        self.btn_deepen.setEnabled(ok and self._bundle is not None and not self._deepen_busy)
         self.btn_deepen.setToolTip("" if ok else why)
 
     def _deepen(self):
-        if not self._bundle:
+        if not self._bundle or self._deepen_busy:
             return
+        self._deepen_busy = True
         self.btn_deepen.setEnabled(False)
         backend, _ = llm.resolve_backend()
         self.deepen_status.setText(
@@ -240,12 +242,14 @@ class ResultPanel(QTabWidget):
         self._worker.start()
 
     def _deepen_done(self, text: str):
+        self._deepen_busy = False
         self.explain_view.setMarkdown(
             self._base_md + "\n\n---\n\n# Diễn giải sâu hơn (Claude)\n\n" + text)
         self.deepen_status.setText("Đã bổ sung diễn giải.")
         self._refresh_deepen_enabled()
 
     def _deepen_failed(self, msg: str):
+        self._deepen_busy = False
         self.deepen_status.setText("")
         QMessageBox.warning(self, "Không gọi được Claude", msg)
         self._refresh_deepen_enabled()
