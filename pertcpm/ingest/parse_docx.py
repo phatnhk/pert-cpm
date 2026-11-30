@@ -47,7 +47,8 @@ _DASH = {"", "-", "--", "—", "–", "none", "n/a", "không", "khong", "x", "/"
 
 # Nhận cả chữ không dấu ("Cau 1", "Bai tap 2") vì OCR hay làm mất dấu tiếng Việt
 HEADING_RE = re.compile(
-    r"^\s*(câu|cau|bài\s*tập|bai\s*tap|bài|bai|question|exercise|problem)\s*(\d+)\s*"
+    # 'ceu', 'cäu', 'c6u'… là 'câu' bị OCR đọc sai dấu
+    r"^\s*(câu|cau|c[eäàáă6]u|bài\s*tập|bai\s*tap|bài|bai|question|exercise|problem)\s*(\d+)\s*"
     r"(?:\([^)]*\))?\s*[:.)\-–]?",
     re.IGNORECASE)
 _NOISE_RE = re.compile(
@@ -77,7 +78,8 @@ class ParsedTable:
 
 
 _ROLE_PATTERNS = [   # thứ tự quan trọng: kiểm tra 'trước' trước 'công việc', 'opt' trước 'time'…
-    ("pred", r"predecess|preced|immediate|trước|truoc|phụ\s*thuộc|phu\s*thuoc|depend"),
+    ("pred", r"predecess|preced|immediate|trước|truoc|phụ\s*thuộc|phu\s*thuoc|depend|"
+             r"tr\w{1,2}c\b"),                     # OCR mất dấu: 'trudc', 'truec'…
     ("o", r"\bopt|optimis|lạc\s*quan|lac\s*quan|\(\s*o\s*\)|^o$|^a$|^to$|^t_?o$"),
     ("p", r"pess|bi\s*quan|\(\s*p\s*\)|^p$|^b$|^tp$|^t_?p$"),
     ("m", r"normal|most\s*likely|likely|khả\s*dĩ|kha\s*di|bình\s*thường|binh\s*thuong|"
@@ -85,9 +87,9 @@ _ROLE_PATTERNS = [   # thứ tự quan trọng: kiểm tra 'trước' trước '
     ("te", r"expected|kỳ\s*vọng|ky\s*vong|\bte\b|t_e|trung\s*bình"),
     ("desc", r"desc|mô\s*tả|mo\s*ta|nội\s*dung|noi\s*dung|diễn\s*giải|dien\s*giai|"
              r"tên\s*công\s*việc|ten\s*cong\s*viec|name"),
-    ("code", r"activit|công\s*việc|cong\s*viec|^cv$|^mã|^ma\b|task|hoạt\s*động|hoat\s*dong|"
+    ("code", r"activit|công\s*việc|cong\s*viec|\bc\wng\s*vi\w{1,2}\b|^cv$|^mã|^ma\b|task|hoạt\s*động|hoat\s*dong|"
              r"ký\s*hiệu|kí\s*hiệu|ky\s*hieu|^id$"),
-    ("dur", r"thời\s*gian|thoi\s*gian|duration|time|ngày|ngay|tuần|tuan|days?|weeks?|^t$|^d$"),
+    ("dur", r"thời\s*gian|thoi\s*gian|\bth\w{1,2}\s*gian|duration|time|ngày|ngay|tuần|tuan|days?|weeks?|^t$|^d$"),
 ]
 
 
@@ -174,12 +176,29 @@ def parse_activity_table(rows: list[list[str]], index: int = 0) -> ParsedTable |
     codes = {r[code_col] for r in data}
 
     # -- không có tiêu đề rõ ràng: đoán theo nội dung
+    def mostly_numeric(c):
+        # OCR có thể đọc hỏng vài ô số ('8' → 'a') → chấp nhận nếu ≥ 2/3 ô là số
+        vals = [r[c] for r in data if r[c]]
+        good = sum(1 for v in vals if _num(v) is not None)
+        return bool(vals) and good >= max(1, 2 * len(vals) / 3) and \
+            all(_num(v) is not None or len(v) <= 2 for v in vals)
+
     have = set(roles.values())
+    if "pred" not in have:
+        # cột 'công việc trước' thường chỉ có '-' và mã → đoán được kể cả khi đã có tiêu đề thời gian
+        for c in range(ncol):
+            if c in roles:
+                continue
+            vals = [r[c] for r in data]
+            if (all(_is_pred_like(v, codes) for v in vals)
+                    and any(v and _num(v) is None for v in vals)):
+                roles[c] = "pred"
+                have.add("pred")
+                break
     if not ({"o", "m", "p"} <= have or "dur" in have or "te" in have):
         free = [c for c in range(ncol) if c not in roles]
         numeric = [c for c in free
-                   if any(r[c] for r in data)
-                   and all(_num(r[c]) is not None for r in data if r[c])
+                   if mostly_numeric(c)
                    and not (numeric_codes and "pred" not in have
                             and all(_is_pred_like(r[c], codes) for r in data))]
         if "pred" not in have:
@@ -497,6 +516,8 @@ def _to_problem(seg: _Segment) -> Problem:
 def _cap(word: str) -> str:
     w = _norm(word).lower()
     w = re.sub(r"\s+", " ", w)
+    if re.fullmatch(r"c[eäàáă6]u", w):
+        w = "câu"
     return {"câu": "Câu", "cau": "Câu", "bài": "Bài", "bai": "Bài", "bài tập": "Bài tập",
             "bai tap": "Bài tập", "question": "Question", "exercise": "Exercise",
             "problem": "Problem"}.get(w, w.capitalize())

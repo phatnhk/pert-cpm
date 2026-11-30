@@ -125,3 +125,36 @@ def test_single_table_without_heading():
 def test_text_only_image_gives_no_table():
     blocks = boxes_to_blocks(_page([(0, [(0, "Chỉ có chữ, không có bảng.")])]))
     assert len(blocks) == 1 and not hasattr(blocks[0], "parsed")
+
+
+def _padded(boxes, pad):
+    """Giả lập engine nới khung chữ (RapidOCR): mỗi khung dày thêm pad×chiều cao,
+    khung của hai dòng liền nhau chồng lên nhau."""
+    return [OcrBox(b.text, b.x0 - pad * LINE_H, b.y0 - pad * LINE_H,
+                   b.x1 + pad * LINE_H, b.y1 + pad * LINE_H) for b in boxes]
+
+
+def test_padded_boxes_keep_side_table():
+    for pad in (0.3, 0.6, 0.9):
+        probs = problems_from_boxes(_padded(_page(EXAM), pad))
+        assert [p.title for p in probs] == ["Câu 1", "Câu 2"], pad
+        assert len(probs[1].activities) == 9, pad
+        res = solve_all(probs)
+        assert [r.bundle.project_duration for r in res] == [38, 26], pad
+
+
+def test_unaccented_ocr_header_and_heading():
+    """OCR không dấu đọc lệch: 'Ceu 2', 'Ceng viec', 'Thdi gian', 'di trudc', ô '8' → 'a'."""
+    spec = [
+        (10, [(40, "Ceu 2: Cong ty SoftNet trien khai du an nhu bang duoi.")]),
+        (40, [(C2[0], "Ceng viec"), (C2[1], "Thdi gian (ngay)"), (C2[2], "Cong viee di trudc")]),
+        (65, [(C2[0], "A"), (C2[1], "5"), (C2[2], "-")]),
+        (90, [(C2[0], "B"), (C2[1], "6"), (C2[2], "-")]),
+        (115, [(C2[0], "C"), (C2[1], "a"), (C2[2], "A")]),
+        (140, [(C2[0], "D"), (C2[1], "3"), (C2[2], "A, B")]),
+    ]
+    (p,) = problems_from_boxes(_page(spec))
+    assert p.title == "Câu 2"
+    assert [(a.code, a.preds) for a in p.activities] == [
+        ("A", []), ("B", []), ("C", ["A"]), ("D", ["A", "B"])]
+    assert any("C chưa đọc được thời gian" in w for w in p.warnings)

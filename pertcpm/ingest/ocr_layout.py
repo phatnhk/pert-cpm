@@ -87,24 +87,45 @@ def normalize_text(t: str) -> str:
 #  Dòng & ô
 # --------------------------------------------------------------------------- #
 def group_lines(boxes: list[OcrBox]) -> list[list[OcrBox]]:
-    """Gom ô thành dòng (trên → dưới), trong dòng sắp trái → phải."""
+    """Gom ô thành dòng (trên → dưới), trong dòng sắp trái → phải.
+
+    So **tâm** theo chiều dọc chứ không so độ chồng lấn: engine như RapidOCR nới khung
+    chữ rộng ra nên khung của hai dòng liền nhau có thể chồng lên nhau, nhưng khoảng
+    cách giữa hai tâm thì vẫn bằng bước dòng.
+    """
     lines: list[list[OcrBox]] = []
+    centers: list[float] = []
+    heights: list[float] = []
     for b in sorted(boxes, key=lambda b: (b.cy, b.x0)):
-        best, best_ov = None, 0.0
-        for ln in lines[-4:]:                      # chỉ so với vài dòng gần nhất
-            top = statistics.median(x.y0 for x in ln)
-            bot = statistics.median(x.y1 for x in ln)
-            ov = min(bot, b.y1) - max(top, b.y0)
-            if ov > 0.5 * min(b.h, bot - top) and ov > best_ov:
-                best, best_ov = ln, ov
+        best, best_d = None, None
+        for k in range(max(0, len(lines) - 4), len(lines)):   # vài dòng gần nhất
+            d = abs(b.cy - centers[k])
+            if d <= 0.4 * max(b.h, heights[k]) and (best_d is None or d < best_d):
+                best, best_d = k, d
         if best is None:
             lines.append([b])
+            centers.append(b.cy)
+            heights.append(b.h)
         else:
-            best.append(b)
+            lines[best].append(b)
+            centers[best] = statistics.median(x.cy for x in lines[best])
+            heights[best] = statistics.median(x.h for x in lines[best])
     for ln in lines:
         ln.sort(key=lambda b: b.x0)
-    lines.sort(key=lambda ln: statistics.median(b.cy for b in ln))
-    return lines
+    order = sorted(range(len(lines)), key=lambda k: centers[k])
+    return [lines[k] for k in order]
+
+
+def text_height(lines: list[list[OcrBox]]) -> float:
+    """Chiều cao chữ 'thật', không bị viền đệm của khung làm phình: không vượt quá
+    ~0,6 bước dòng (khoảng cách tâm hai dòng liền nhau)."""
+    boxes = [b for ln in lines for b in ln]
+    h = statistics.median(b.h for b in boxes) if boxes else 1.0
+    cys = [statistics.median(b.cy for b in ln) for ln in lines]
+    steps = [b - a for a, b in zip(cys, cys[1:]) if b - a > 0]
+    if steps:
+        h = min(h, 0.6 * statistics.median(steps))
+    return max(1.0, h)
 
 
 def _split_box(b: OcrBox) -> list[OcrBox]:
@@ -178,7 +199,7 @@ def split_regions(boxes: list[OcrBox]) -> list[list[OcrBox]]:
     if not boxes:
         return []
     lines = group_lines(boxes)
-    h = statistics.median(b.h for b in boxes)
+    h = text_height(lines)
     regions: list[list[OcrBox]] = []
     plain: list[OcrBox] = []
     s = 0
@@ -339,6 +360,9 @@ def _build_table(rows: list[list[OcrBox]]):
     if not data_rows:
         return None, side
     anchors = _column_anchors(data_rows)
+    # ô TIÊU ĐỀ trải qua nhiều cột (OCR gộp "Opt. (O) Normal (M) Pess. (P)") → chia theo từ
+    clean_rows = [r if _is_data_line(r) else [w for c in r for w in _split_header(c, anchors)]
+                  for r in clean_rows]
 
     grid: list[list[str]] = []
     for r in clean_rows:
@@ -368,6 +392,23 @@ def _column_anchors(data_rows: list[list[OcrBox]]) -> list[tuple[float, float]]:
             if c.parent is not None and not any(_overlap(c.parent, col) > 0 for col in cols):
                 cols.append([c.x0, c.x1])
     return sorted((a, b) for a, b in cols)
+
+
+def _split_header(c: OcrBox, cols) -> list[OcrBox]:
+    """Ô tiêu đề chồng lên ≥ 2 cột → các từ, vị trí ước theo số ký tự (để xếp vào cột)."""
+    covered = [col for col in cols
+               if _overlap(c, col) > 0.3 * max(1.0, col[1] - col[0])]
+    words = c.text.split(" ")
+    if len(covered) < 2 or len(words) < 2:
+        return [c]
+    total = max(1, len(c.text))
+    out, pos = [], 0
+    for w in words:
+        x0 = c.x0 + (c.x1 - c.x0) * pos / total
+        x1 = c.x0 + (c.x1 - c.x0) * (pos + len(w)) / total
+        out.append(OcrBox(w, x0, c.y0, x1, c.y1))
+        pos += len(w) + 1
+    return out
 
 
 def _overlap(c: OcrBox, col) -> float:
