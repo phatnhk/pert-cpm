@@ -8,7 +8,6 @@ mọi hộp thoại chọn file / thông báo được thay bằng câu trả l�
 Chạy: python -m pytest tests/test_gui_e2e.py -v
 """
 
-import json
 import os
 import time
 from pathlib import Path

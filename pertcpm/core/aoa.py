@@ -430,13 +430,6 @@ def _fmt(x: float) -> str:
     return ("%.2f" % x).rstrip("0").rstrip(".")
 
 
-def draw_aoa(aoa: dict, out_path: str, title: str = "") -> str:
-    fig = _figure(aoa, title)
-    fig.savefig(out_path, dpi=200, facecolor="white")
-    plt.close(fig)
-    return out_path
-
-
 def render_png_bytes(aoa: dict, title: str = "", dpi: int = 150) -> bytes:
     fig = _figure(aoa, title)
     buf = io.BytesIO()

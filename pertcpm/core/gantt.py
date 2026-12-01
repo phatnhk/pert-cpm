@@ -80,14 +80,6 @@ def _figure(rows, title=""):
     return fig
 
 
-def draw_gantt(rows, out_path, title=""):
-    """Lưu ảnh Gantt ra file (PNG)."""
-    fig = _figure(rows, title)
-    fig.savefig(out_path, dpi=200, facecolor="white")
-    plt.close(fig)
-    return out_path
-
-
 def render_png_bytes(rows, title="", dpi=150) -> bytes:
     """Trả về nội dung PNG (bytes) để nhúng vào UI."""
     fig = _figure(rows, title)

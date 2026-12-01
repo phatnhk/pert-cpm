@@ -189,13 +189,6 @@ def _figure(rows: list[dict], title: str = ""):
     return fig
 
 
-def draw_aon(rows: list[dict], out_path: str, title: str = "") -> str:
-    fig = _figure(rows, title)
-    fig.savefig(out_path, dpi=200, facecolor="white")
-    plt.close(fig)
-    return out_path
-
-
 def render_png_bytes(rows: list[dict], title: str = "", dpi: int = 150) -> bytes:
     fig = _figure(rows, title)
     buf = io.BytesIO()

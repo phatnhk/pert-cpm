@@ -207,10 +207,6 @@ class OcrInfo:
     note: str = ""
 
 
-def ocr_image(data: bytes) -> list[OcrBox]:
-    return ocr_image_ex(data)[0]
-
-
 def ocr_image_ex(data: bytes) -> tuple[list[OcrBox], OcrInfo]:
     """Ảnh (bytes) → (list[OcrBox], OcrInfo). Thử lần lượt các engine cơ sở.
 

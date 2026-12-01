@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..core.model import Activity
-
 _MEDIA = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
@@ -64,15 +62,6 @@ def problems_from_image_bytes(data: bytes, media_type: str = "image/png",
     for p in problems:
         p.source = source_name or p.source
     return problems
-
-
-def extract(path: str) -> list[Activity]:
-    """Kiểu cũ: các công việc của bài đầu tiên."""
-    problems = extract_problems(path)
-    for p in problems:
-        if p.activities:
-            return p.activities
-    raise RuntimeError("Không đọc được bảng công việc từ ảnh.")
 
 
 def extract_problems(path: str, reader: str | None = None):
